@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Kế hoạch{% endblock %}
+{% block main %}
+<h1>Kế hoạch</h1>
+
+<section class="card">
+  <h2>Chia thu nhập</h2>
+  <p class="muted">Mức 50/30/20 hay được dùng làm điểm xuất phát, bạn chỉnh cho hợp hoàn cảnh của mình. Phần để dành là tiền thu về mà chưa tiêu, nên chuyển vào sổ tiết kiệm không cần ghi là khoản chi.</p>
+  <form method="post" class="plan-form">
+    <div class="field">
+      <label for="expected_income">Thu nhập dự kiến mỗi tháng</label>
+      {{ ui.money_input('expected_income', 'expected_income', form.expected_income if 'expected_income' in form else (plan.expected_income|vnd if plan.expected_income else ''), 'ví dụ 15tr') }}
+    </div>
+    <div class="field">
+      <label for="need_percent">Thiết yếu (%)</label>
+      <input id="need_percent" name="need_percent" type="number" min="0" max="100" required value="{{ form.need_percent or plan.need_percent }}">
+    </div>
+    <div class="field">
+      <label for="want_percent">Mong muốn (%)</label>
+      <input id="want_percent" name="want_percent" type="number" min="0" max="100" required value="{{ form.want_percent or plan.want_percent }}">
+    </div>
+    <div class="field">
+      <span class="label">Để dành</span>
+      <output id="saving_percent" for="need_percent want_percent">{{ 100 - plan.need_percent - plan.want_percent }}%</output>
+    </div>
+    <button>Lưu kế hoạch</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Hạn mức từng danh mục</h2>
+  <p class="muted">Để trống nếu không cần giới hạn. Bấm vào tên để đổi tên, đổi nhóm hoặc xóa.</p>
+  <form method="post" action="{{ url_for('save_limits') }}">
+    {% for kind in ['need', 'want'] %}
+    <h3>{{ KIND_LABELS[kind] }}</h3>
+    <ul class="limits">
+      {% for cat in groups[kind] %}
+      {% set field = 'limit_%d'|format(cat.id) %}
+      <li>
+        <span><a href="{{ url_for('edit_category', cat_id=cat.id) }}">{{ cat.name }}</a>
+          {% if averages.get(cat.id) %}<span class="muted">trung bình {{ averages[cat.id]|short }}/tháng</span>{% endif %}</span>
+        <span class="field">
+          <label class="sr-only" for="{{ field }}">Hạn mức {{ cat.name }}</label>
+          {{ ui.money_input(field, field, form[field] if field in form else (cat.monthly_limit|vnd if cat.monthly_limit else ''), 'Không giới hạn') }}
+        </span>
+      </li>
+      {% else %}
+      <li class="muted">Chưa có danh mục nào trong nhóm này.</li>
+      {% endfor %}
+    </ul>
+    {% endfor %}
+    <button>Lưu hạn mức</button>
+  </form>
+</section>
+
+<div class="columns">
+  <section class="card">
+    <h2>Thêm danh mục</h2>
+    <form method="post" action="{{ url_for('add_category') }}" class="form">
+      <div class="field">
+        <label for="name">Tên</label>
+        <input id="name" name="name" maxlength="60" required value="{{ form.name or '' }}" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="kind">Nhóm</label>
+        <select id="kind" name="kind">
+          {% for kind, label in KIND_LABELS.items() %}<option value="{{ kind }}" {% if form.kind == kind %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="actions"><button>Thêm</button></div>
+    </form>
+  </section>
+  <section class="card">
+    <h2>Danh mục thu nhập</h2>
+    <ul class="limits">
+      {% for cat in groups['income'] %}<li><a href="{{ url_for('edit_category', cat_id=cat.id) }}">{{ cat.name }}</a></li>{% endfor %}
+    </ul>
+  </section>
+</div>
+{% endblock %}

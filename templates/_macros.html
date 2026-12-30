@@ -1,0 +1,49 @@
+{% macro category_options(groups, selected) %}
+  {% for kind, label in KIND_LABELS.items() if groups[kind] %}
+  <optgroup label="{{ label }}">
+    {% for cat in groups[kind] %}
+    <option value="{{ cat.id }}" {% if cat.id|string == selected|string %}selected{% endif %}>{{ cat.name }}</option>
+    {% endfor %}
+  </optgroup>
+  {% endfor %}
+{% endmacro %}
+
+{% macro money_input(id, name, value, placeholder) %}
+  <input id="{{ id }}" name="{{ name }}" value="{{ value or '' }}" placeholder="{{ placeholder }}"
+         autocomplete="off" data-money aria-describedby="{{ id }}-hint" {{ caller() if caller }}>
+  <small id="{{ id }}-hint" class="hint" aria-live="polite"></small>
+{% endmacro %}
+
+{% macro transaction_fields(form, groups, autofocus=false) %}
+  <div class="field">
+    <label for="amount">Số tiền</label>
+    {% call money_input('amount', 'amount', form.amount, '50k, 1tr5 hoặc 50.000') %}required {{ 'autofocus' if autofocus }}{% endcall %}
+  </div>
+  <div class="field">
+    <label for="category_id">Danh mục</label>
+    <select id="category_id" name="category_id" required>
+      <option value="">Chọn danh mục</option>
+      {{ category_options(groups, form.category_id) }}
+    </select>
+  </div>
+  <div class="field">
+    <label for="day">Ngày</label>
+    <input id="day" name="day" type="date" value="{{ form.day }}" min="2000-01-01" max="2100-12-31" required>
+  </div>
+  <div class="field">
+    <label for="note">Ghi chú</label>
+    <input id="note" name="note" value="{{ form.note or '' }}" maxlength="200" placeholder="Không bắt buộc" autocomplete="off">
+  </div>
+{% endmacro %}
+
+{% macro transaction_row(t, show_day=false) %}
+  <li>
+    <a class="tx" href="{{ url_for('edit_transaction', row_id=t.id) }}">
+      <span class="tx-text">
+        <span class="tx-name">{{ t.note or t.category }}</span>
+        <span class="muted">{% if show_day %}{{ t.day.day }}/{{ t.day.month }}{% if t.note %}, {{ t.category }}{% endif %}{% elif t.note %}{{ t.category }}{% endif %}</span>
+      </span>
+      <span class="tx-amount {{ 'is-income' if t.kind == 'income' }}">{{ '+' if t.kind == 'income' else '−' }}{{ t.amount|vnd }}</span>
+    </a>
+  </li>
+{% endmacro %}

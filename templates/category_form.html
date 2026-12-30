@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Sửa danh mục{% endblock %}
+{% block main %}
+<div class="narrow">
+  <h1>{{ cat.name }}</h1>
+  <form method="post" class="card form">
+    <div class="field">
+      <label for="name">Tên</label>
+      <input id="name" name="name" maxlength="60" required value="{{ form.name }}" autocomplete="off">
+    </div>
+    <div class="field">
+      <label for="kind">Nhóm</label>
+      <select id="kind" name="kind">
+        {% for kind in kinds %}<option value="{{ kind }}" {% if form.kind == kind %}selected{% endif %}>{{ KIND_LABELS[kind] }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="actions">
+      <button>Lưu</button>
+      <a class="button quiet" href="{{ url_for('plan') }}">Hủy</a>
+    </div>
+  </form>
+
+  <form method="post" action="{{ url_for('delete_category', cat_id=cat.id) }}" class="card form" data-confirm="Xóa danh mục {{ cat.name }}?">
+    <h2>Xóa danh mục</h2>
+    {% if used and others %}
+    <div class="field">
+      <label for="move_to">Chuyển {{ used }} giao dịch đang có sang</label>
+      <select id="move_to" name="move_to" required>
+        <option value="">Chọn danh mục</option>
+        {% for c in others %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+      </select>
+    </div>
+    {% elif used %}
+    <p class="muted">Đang có {{ used }} giao dịch mà không còn danh mục cùng loại để chuyển sang, nên chưa xóa được.</p>
+    {% else %}
+    <p class="muted">Danh mục này chưa có giao dịch nào.</p>
+    {% endif %}
+    {% if not used or others %}<div class="actions"><button class="danger">Xóa danh mục</button></div>{% endif %}
+  </form>
+</div>
+{% endblock %}

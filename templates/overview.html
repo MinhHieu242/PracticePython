@@ -1,0 +1,168 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Tổng quan {{ o.first|month_name }}{% endblock %}
+
+{% macro change(percent, up_is_good) %}
+  {% if percent is not none %}
+  <span class="muted">
+    {%- if percent == 0 %}bằng{% else %}
+    <span class="{{ 'good' if (percent > 0) == up_is_good else 'bad' }}">{{ '▲' if percent > 0 else '▼' }} {{ percent|abs }}%</span> so với
+    {%- endif %} {{ 'cùng kỳ tháng trước' if o.is_current else 'tháng trước' }}</span>
+  {% endif %}
+{% endmacro %}
+
+{% block main %}
+<div class="page-head">
+  <h1>{{ o.first|month_name|capitalize }}</h1>
+  <div class="month-nav">
+    <a class="button quiet" href="{{ url_for('overview', thang=prev_month|ym) }}">← Tháng {{ prev_month.month }}</a>
+    {% if next_month %}<a class="button quiet" href="{{ url_for('overview', thang=next_month|ym) }}">Tháng {{ next_month.month }} →</a>{% endif %}
+  </div>
+</div>
+
+<div class="lead">
+  <section class="hero">
+    {% if o.is_current and not o.base %}
+      <h2 class="hero-title">Tháng này bạn có bao nhiêu tiền?</h2>
+      <p>Ghi khoản lương hoặc khoản thu đầu tiên, app sẽ tính mỗi ngày bạn tiêu được bao nhiêu. Lương chưa về thì đặt tạm <a href="{{ url_for('plan') }}">thu nhập dự kiến</a>.</p>
+    {% elif o.is_current and o.spendable_left >= 0 %}
+      <h2>Mỗi ngày còn được tiêu</h2>
+      <p class="hero-number">{{ o.per_day|vnd }}</p>
+      <p>Từ hôm nay đến {{ o.last|dmy }} còn {{ o.days_left }} ngày. Tiêu trong mức này thì cuối tháng để dành được {{ o.saving_goal|vnd }} ({{ o.saving_percent }}% thu nhập).</p>
+    {% elif o.is_current %}
+      <h2>Đã tiêu quá kế hoạch</h2>
+      <p class="hero-number">{{ (-o.spendable_left)|vnd }}</p>
+      <p>Kế hoạch tháng này là chi tối đa {{ o.spendable|vnd }}.
+        {% if o.base > o.spent %}Nếu dừng ở đây thì vẫn để dành được {{ (o.base - o.spent)|vnd }}, thay vì {{ o.saving_goal|vnd }}.{% else %}Thu nhập của tháng đã tiêu hết.{% endif %}</p>
+    {% elif o.balance >= 0 %}
+      <h2>Để dành được trong tháng</h2>
+      <p class="hero-number">{{ o.balance|vnd }}</p>
+      {% if o.income %}<p>Bằng {{ (o.balance * 100 / o.income)|round|int }}% thu nhập. Kế hoạch là {{ o.saving_percent }}%.</p>{% else %}<p>Tháng này chưa ghi khoản nào.</p>{% endif %}
+    {% else %}
+      <h2>Chi vượt thu trong tháng</h2>
+      <p class="hero-number">{{ (-o.balance)|vnd }}</p>
+      <p>Thu {{ o.income|vnd }}, chi {{ o.spent|vnd }}.</p>
+    {% endif %}
+    {% if o.uses_expected %}<p class="hero-note">Đang tính theo thu nhập dự kiến {{ o.base|vnd }}.</p>{% endif %}
+  </section>
+
+  <section class="card">
+    <h2>Ghi khoản mới</h2>
+    <form method="post" action="{{ url_for('add_transaction') }}" class="quick">
+      {{ ui.transaction_fields(form, groups) }}
+      <button>Ghi lại</button>
+    </form>
+  </section>
+</div>
+
+<dl class="stats">
+  <div><dt>Thu</dt><dd>{{ o.income|vnd }}</dd>{{ change(o.income_change, true) }}</div>
+  <div><dt>Chi</dt><dd>{{ o.spent|vnd }}</dd>{{ change(o.spent_change, false) }}</div>
+  <div><dt>Thu trừ chi</dt><dd>{{ o.balance|vnd }}</dd></div>
+</dl>
+
+{% if o.alerts %}
+<section class="card">
+  <h2>Cần để ý</h2>
+  <ul class="alerts">
+    {% for level, text in o.alerts %}
+    <li><span class="badge {{ level }}">{{ {'bad': 'Vượt', 'warn': 'Chú ý', 'info': 'Tăng'}[level] }}</span> {{ text }}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<div class="columns">
+  <section class="card">
+    <h2>Chi theo danh mục</h2>
+    {% if o.categories %}
+    <ul class="bars">
+      {% for row in o.categories %}
+      <li data-tip="{{ row.spent|vnd }}|{{ row.name }}{% if row.limit %}|Hạn mức {{ row.limit|vnd }}{% endif %}">
+        <a href="{{ url_for('transactions', thang=o.first|ym, danh_muc=row.id) }}">
+          <span class="bar-name">{{ row.name }}
+            {% if row.status %}<span class="badge {{ 'bad' if row.status == 'over' else 'warn' }}">{{ 'Vượt hạn mức' if row.status == 'over' else 'Sắp hết' }}</span>{% endif %}
+          </span>
+          <span class="bar-value">{{ row.spent|vnd }}</span>
+          <span class="track">
+            <span class="fill" style="width: {{ row.width|round(2) }}%"></span>
+            {% if row.limit_at %}<span class="limit" style="left: {{ row.limit_at|round(2) }}%"></span>{% endif %}
+          </span>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="muted key"><span class="limit-key"></span> Vạch đứng là hạn mức tháng. <a href="{{ url_for('plan') }}">Đặt hạn mức</a></p>
+    {% else %}
+    <p class="muted">Tháng này chưa có khoản chi nào.</p>
+    {% endif %}
+  </section>
+
+  <div class="stack">
+    <section class="card">
+      <h2>So với kế hoạch</h2>
+      {% if o.base %}
+      <ul class="bars">
+        {% for kind in ['need', 'want'] %}
+        {% set cap = o.caps[kind] %}
+        <li>
+          <span class="bar-name">{{ KIND_LABELS[kind] }}{% if o[kind] > cap %} <span class="badge bad">Quá {{ (o[kind] - cap)|short }}</span>{% endif %}</span>
+          <span class="bar-value">{{ o[kind]|short }} / {{ cap|short }}</span>
+          <span class="track is-meter"><span class="fill is-plain" style="width: {{ [o[kind] * 100 / cap, 100]|min|round(2) if cap else (100 if o[kind] else 0) }}%"></span></span>
+        </li>
+        {% endfor %}
+      </ul>
+      <p class="muted">Thiết yếu là khoản không bỏ được như tiền nhà, ăn uống. Mong muốn là khoản có thể hoãn hoặc bớt.</p>
+      {% else %}
+      <p class="muted">Cần có thu nhập của tháng để so sánh.</p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h2>Gần đây</h2>
+      {% if recent %}
+      <ul class="tx-list">{% for t in recent %}{{ ui.transaction_row(t, show_day=true) }}{% endfor %}</ul>
+      <p><a href="{{ url_for('transactions', thang=o.first|ym) }}">Xem cả tháng</a></p>
+      {% else %}
+      <p class="muted">Chưa có giao dịch nào trong tháng này.</p>
+      {% endif %}
+    </section>
+  </div>
+</div>
+
+{% if history.bars|sum(attribute='income') or history.bars|sum(attribute='spent') %}
+<section class="card">
+  <div class="card-head">
+    <h2>Thu và chi 6 tháng</h2>
+    <p class="legend"><span><i class="swatch income"></i>Thu</span><span><i class="swatch spent"></i>Chi</span></p>
+  </div>
+  <div class="plot" role="group" aria-label="Biểu đồ cột thu và chi 6 tháng, số liệu có trong bảng bên dưới">
+    {% for tick in history.ticks %}
+    <div class="grid {{ 'is-base' if tick == 0 }}" style="bottom: {{ tick * 100 / history.top }}%"><span>{{ tick|short if tick else '0' }}</span></div>
+    {% endfor %}
+    <div class="months">
+      {% for bar in history.bars %}
+      <a class="month" href="{{ url_for('overview', thang=bar.first|ym) }}"
+         aria-label="{{ bar.first|month_name|capitalize }}: thu {{ bar.income|vnd }}, chi {{ bar.spent|vnd }}"
+         data-tip="{{ bar.first|month_name|capitalize }}|Thu {{ bar.income|vnd }}|Chi {{ bar.spent|vnd }}">
+        <span class="col income" style="height: {{ bar.income * 100 / history.top }}%"></span>
+        <span class="col spent" style="height: {{ bar.spent * 100 / history.top }}%"></span>
+        <span class="month-label">T{{ bar.first.month }}</span>
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+  <details>
+    <summary>Xem dạng bảng</summary>
+    <table>
+      <thead><tr><th>Tháng</th><th class="num">Thu</th><th class="num">Chi</th><th class="num">Còn lại</th></tr></thead>
+      <tbody>
+        {% for bar in history.bars %}
+        <tr><td>{{ bar.first.month }}/{{ bar.first.year }}</td><td class="num">{{ bar.income|vnd }}</td><td class="num">{{ bar.spent|vnd }}</td><td class="num">{{ (bar.income - bar.spent)|vnd }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </details>
+</section>
+{% endif %}
+{% endblock %}

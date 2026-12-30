@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Giao dịch{% endblock %}
+{% block main %}
+<div class="page-head">
+  <h1>Giao dịch</h1>
+  <a class="button" href="{{ url_for('add_transaction') }}">Ghi khoản mới</a>
+</div>
+
+<form class="filters" method="get">
+  <div class="field">
+    <label for="thang">Tháng</label>
+    <select id="thang" name="thang" data-autosubmit>
+      {% for m in months %}<option value="{{ m|ym }}" {% if m|ym == filters.thang %}selected{% endif %}>{{ m|month_name|capitalize }}</option>{% endfor %}
+      <option value="tat-ca" {% if filters.thang == 'tat-ca' %}selected{% endif %}>Tất cả</option>
+    </select>
+  </div>
+  <div class="field">
+    <label for="danh_muc">Danh mục</label>
+    <select id="danh_muc" name="danh_muc" data-autosubmit>
+      <option value="">Tất cả</option>
+      {{ ui.category_options(groups, filters.danh_muc) }}
+    </select>
+  </div>
+  <div class="field grow">
+    <label for="q">Tìm</label>
+    <input id="q" name="q" type="search" value="{{ filters.q }}" placeholder="Gõ không dấu cũng được">
+  </div>
+  <button class="quiet">Lọc</button>
+</form>
+
+<div class="card">
+  <div class="card-head">
+    <p>{{ count }} giao dịch. Thu <strong>{{ income|vnd }}</strong>, chi <strong>{{ spent|vnd }}</strong>.</p>
+    {% if count %}<a href="{{ url_for('export_csv', **filters) }}">Tải về Excel (CSV)</a>{% endif %}
+  </div>
+  {% for day, rows in days.items() %}
+  <section class="day">
+    <h2><span>{{ day|weekday }}, {{ day|dmy }}</span>
+      {% set out = rows|rejectattr('kind', 'equalto', 'income')|sum(attribute='amount') %}
+      {% if out %}<span class="muted">chi {{ out|vnd }}</span>{% endif %}</h2>
+    <ul class="tx-list">{% for t in rows %}{{ ui.transaction_row(t) }}{% endfor %}</ul>
+  </section>
+  {% else %}
+  <p class="muted">Không có giao dịch nào khớp. Thử chọn tháng khác hoặc bỏ bớt điều kiện lọc.</p>
+  {% endfor %}
+</div>
+{% endblock %}

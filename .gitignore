@@ -1,0 +1,8 @@
+# Dữ liệu thu chi cá nhân: không bao giờ đưa lên git
+data/
+*.db
+*.db-journal
+
+.venv/
+__pycache__/
+.pytest_cache/

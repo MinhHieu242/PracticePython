@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}{{ 'Sửa giao dịch' if editing else 'Ghi khoản mới' }}{% endblock %}
+{% block main %}
+<div class="narrow">
+  <h1>{{ 'Sửa giao dịch' if editing else 'Ghi khoản mới' }}</h1>
+  <form method="post" class="card form">
+    {{ ui.transaction_fields(form, groups, autofocus=not editing) }}
+    <div class="actions">
+      <button>{{ 'Lưu thay đổi' if editing else 'Ghi lại' }}</button>
+      <a class="button quiet" href="{{ url_for('transactions') }}">Hủy</a>
+    </div>
+  </form>
+  {% if editing %}
+  <form method="post" action="{{ url_for('delete_transaction', row_id=editing.id) }}" data-confirm="Xóa hẳn giao dịch {{ editing.amount|vnd }} này?">
+    <button class="danger">Xóa giao dịch</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}
