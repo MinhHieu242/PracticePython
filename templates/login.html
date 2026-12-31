@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% set hide_nav = true %}
+{% block title %}Đăng nhập{% endblock %}
+{% block main %}
+<div class="narrow">
+  <h1>Đăng nhập</h1>
+  <form method="post" class="card form">
+    <div class="field">
+      <label for="password">Mật khẩu</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
+    </div>
+    <button>Vào app</button>
+  </form>
+</div>
+{% endblock %}

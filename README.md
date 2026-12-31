@@ -1,8 +1,11 @@
 # Thu chi
 
-App web quản lý thu chi cá nhân, viết bằng Python (Flask + SQLite). App chạy trên máy của bạn, số liệu nằm trong một file trên máy và không gửi đi đâu.
+App web quản lý thu chi cá nhân, viết bằng Python (Flask + SQLite). Có hai cách dùng:
 
-## Cài đặt
+- **Trên máy tính của bạn:** làm theo phần dưới. Số liệu nằm trong một file trên máy, không gửi đi đâu, không cần mật khẩu.
+- **Trên mạng, để ghi bằng điện thoại:** làm theo [LEN-MANG.md](LEN-MANG.md). Số liệu nằm trên máy chủ, phải đăng nhập mới xem được.
+
+## Cài đặt trên máy tính
 
 Cần Python 3.10 trở lên.
 
@@ -47,13 +50,14 @@ Thu nhập là tiền đã ghi trong tháng. Nếu số đó còn thấp hơn th
 
 ## Sao lưu
 
-Toàn bộ dữ liệu nằm trong `data/thuchi.db`. Chép file này sang chỗ khác là đã sao lưu, chép ngược lại là khôi phục. Thư mục `data/` đã nằm trong `.gitignore` nên không bị đưa lên GitHub.
+Vào **Kế hoạch**, bấm **Tải bản sao lưu**. Toàn bộ dữ liệu nằm trong file `data/thuchi.db`: muốn khôi phục thì tắt app, đổi tên bản sao lưu thành `thuchi.db` rồi chép đè vào đó. Thư mục `data/` đã nằm trong `.gitignore` nên không bị đưa lên GitHub.
 
 ## Mã nguồn
 
 | File | Việc |
 |---|---|
 | `app.py` | Các trang web và form |
+| `auth.py` | Mật khẩu và đăng nhập khi ở trên mạng |
 | `report.py` | Tính toán cho trang Tổng quan |
 | `money.py` | Đọc và hiển thị số tiền |
 | `db.py` | Bảng dữ liệu và danh mục có sẵn |

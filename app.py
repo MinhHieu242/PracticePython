@@ -1,39 +1,58 @@
-"""App quản lý thu chi cá nhân. Chạy: python app.py"""
+"""App quản lý thu chi cá nhân.
+
+Chạy trên máy mình: python app.py
+Đưa lên mạng: xem LEN-MANG.md, máy chủ sẽ gọi create_app(online=True).
+"""
 
 import argparse
 import csv
 import io
 import secrets
 import sqlite3
-from datetime import date
+import tempfile
+from contextlib import closing
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from flask import (
-    Flask, Response, abort, flash, g, jsonify, redirect, render_template, request, url_for,
+    Flask, Response, abort, flash, g, jsonify, redirect, render_template, request, session, url_for,
 )
 
+import auth
 import db
 import report
 from money import fold, format_short, format_vnd, parse_vnd
 
 DATA_DIR = Path(__file__).parent / "data"
 KIND_LABELS = {"need": "Thiết yếu", "want": "Mong muốn", "income": "Thu nhập"}
+VIETNAM_TIME = timezone(timedelta(hours=7))
 WEEKDAYS = ["Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy", "Chủ nhật"]
 
 
-def create_app(db_path=DATA_DIR / "thuchi.db", today=None):
-    """`today` chỉ dùng khi chạy thử, để cố định ngày hôm nay."""
+def create_app(db_path=DATA_DIR / "thuchi.db", today=None, online=False, login_path=auth.LOGIN_DB):
+    """`online=True` khi app nằm trên mạng: bắt buộc đăng nhập và dùng HTTPS.
+
+    `today` chỉ dùng khi chạy thử, để cố định ngày hôm nay.
+    """
     app = Flask(__name__)
-    app.config.update(
-        SECRET_KEY=secrets.token_hex(),  # chỉ dùng cho dòng thông báo sau khi lưu
-        SESSION_COOKIE_SAMESITE="Lax",
-        # App không có mật khẩu nên chỉ trả lời khi mở từ chính máy này.
-        TRUSTED_HOSTS=["127.0.0.1", "localhost"],
-    )
+    app.config.update(SESSION_COOKIE_SAMESITE="Lax", MAX_CONTENT_LENGTH=256 * 1024)
+    if online:
+        app.config.update(
+            SECRET_KEY=auth.secret_key(login_path),
+            SESSION_COOKIE_SECURE=True,
+            PERMANENT_SESSION_LIFETIME=timedelta(days=90),  # tính từ lần mở app gần nhất
+        )
+    else:
+        app.config.update(
+            SECRET_KEY=secrets.token_hex(),  # chỉ dùng cho dòng thông báo sau khi lưu
+            # Chạy trên máy mình thì không có mật khẩu, nên chỉ trả lời khi mở từ chính máy này.
+            TRUSTED_HOSTS=["127.0.0.1", "localhost"],
+        )
     db.connect(db_path).close()  # tạo file dữ liệu ngay từ đầu
 
     def get_today():
-        return today or date.today()
+        # Máy chủ thường chạy giờ quốc tế, chậm hơn Việt Nam 7 tiếng.
+        return today or (datetime.now(VIETNAM_TIME).date() if online else date.today())
 
     def get_conn():
         if "conn" not in g:
@@ -48,10 +67,39 @@ def create_app(db_path=DATA_DIR / "thuchi.db", today=None):
 
     @app.before_request
     def block_other_sites():
-        """Không cho trang web khác lén gửi form vào app đang chạy trên máy."""
+        """Không cho trang web khác lén gửi form vào app."""
         origin = request.headers.get("Origin")
-        if request.method == "POST" and origin and origin != request.host_url.rstrip("/"):
-            abort(403)
+        own_origin = f"{'https' if online else 'http'}://{request.host}"
+        if request.method == "POST" and origin and origin != own_origin:
+            abort(403, f"Form này không được gửi từ {own_origin}. Bạn mở app bằng đúng địa chỉ đó rồi thử lại nhé.")
+
+    @app.before_request
+    def require_login():
+        """Khi ở trên mạng, chưa đăng nhập thì chỉ thấy trang đăng nhập."""
+        if not online or request.endpoint == "static":
+            return None
+        version = auth.current_version(login_path)
+        if version is None:
+            return render_template("no_password.html"), 503
+        if session.get("login") == version or request.endpoint == "login":
+            return None
+        return redirect(url_for("login"))
+
+    @app.after_request
+    def add_security_headers(response):
+        response.headers.update({
+            "Content-Security-Policy":
+                "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline';"
+                " base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "same-origin",
+        })
+        if request.endpoint != "static":
+            response.headers["Cache-Control"] = "no-store"  # đăng xuất rồi thì bấm Back không xem lại được
+        if online:
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
+            response.headers["X-Robots-Tag"] = "noindex"
+        return response
 
     app.jinja_env.filters.update(
         vnd=format_vnd,
@@ -61,7 +109,7 @@ def create_app(db_path=DATA_DIR / "thuchi.db", today=None):
         month_name=lambda d: f"tháng {d.month}/{d.year}",
         weekday=lambda d: WEEKDAYS[d.weekday()],
     )
-    app.jinja_env.globals["KIND_LABELS"] = KIND_LABELS
+    app.jinja_env.globals.update(KIND_LABELS=KIND_LABELS, online=online)
 
     # ---------- Hàm dùng chung ----------
 
@@ -110,6 +158,30 @@ def create_app(db_path=DATA_DIR / "thuchi.db", today=None):
         else:
             errors.append("Bạn chưa chọn danh mục.")
         return data, errors
+
+    # ---------- Đăng nhập (chỉ có khi ở trên mạng) ----------
+
+    if online:
+        @app.route("/dang-nhap", methods=["GET", "POST"])
+        def login():
+            if request.method == "GET":
+                return render_template("login.html")
+            result = auth.check_password(login_path, request.form.get("password", ""))
+            if result == "ok":
+                session.clear()
+                session.permanent = True
+                session["login"] = auth.current_version(login_path)
+                return redirect(url_for("overview"))
+            if result == "locked":
+                flash("Đã thử sai quá nhiều lần. Bạn đợi 15 phút rồi thử lại.", "error")
+                return render_template("login.html"), 429
+            flash("Mật khẩu chưa đúng.", "error")
+            return render_template("login.html"), 403
+
+        @app.post("/dang-xuat")
+        def logout():
+            session.clear()
+            return redirect(url_for("login"))
 
     # ---------- Tổng quan ----------
 
@@ -377,6 +449,17 @@ def create_app(db_path=DATA_DIR / "thuchi.db", today=None):
             return redirect(url_for("edit_category", cat_id=cat_id))
         flash(f"Đã xóa danh mục “{cat['name']}”.")
         return redirect(url_for("plan"))
+
+    @app.get("/sao-luu")
+    def backup():
+        """Tải về một bản chép nguyên vẹn của file dữ liệu."""
+        with tempfile.TemporaryDirectory() as folder:
+            copy_path = Path(folder) / "copy.db"
+            with closing(sqlite3.connect(copy_path)) as copy:
+                get_conn().backup(copy)
+            content = copy_path.read_bytes()
+        return Response(content, mimetype="application/octet-stream", headers={
+            "Content-Disposition": f'attachment; filename="thuchi-{get_today()}.db"'})
 
     return app
 

@@ -78,4 +78,18 @@
     </ul>
   </section>
 </div>
+
+<section class="card">
+  <h2>Sao lưu</h2>
+  <p class="muted">Tải về một file chứa toàn bộ dữ liệu. {% if online %}Mỗi tháng nên tải một lần, vì dữ liệu chỉ nằm trên máy chủ.{% else %}Nên cất ở nơi khác ngoài máy này.{% endif %}</p>
+  <div class="actions">
+    <a class="button" href="{{ url_for('backup') }}">Tải bản sao lưu</a>
+  </div>
+</section>
+
+{% if online %}
+<form method="post" action="{{ url_for('logout') }}">
+  <button class="quiet">Đăng xuất khỏi thiết bị này</button>
+</form>
+{% endif %}
 {% endblock %}
